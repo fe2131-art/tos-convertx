@@ -1,0 +1,74 @@
+version: "3.8"
+
+services:
+  __APP_ID__:
+    # Official ConvertX image, latest stable release
+    # v0.20.0 (the whole file converter is one Debian
+    # container, AGPL-3.0, port 3000).
+    image: c4illin/convertx:v0.20.0
+    container_name: __APP_ID__
+    hostname: convertx
+    restart: unless-stopped
+    volumes:
+      # Official layout: /app/data holds the embedded
+      # SQLite database (data/mydb.sqlite), uploaded
+      # files and conversion results. It is the TOS data
+      # folder itself. Back the whole folder up with the
+      # rest of the NAS data. Converted files are deleted
+      # automatically after 24 hours by default (upstream
+      # AUTO_DELETE_EVERY_N_HOURS default, left as-is);
+      # the .lang says to download results promptly.
+      - /Volume1/DockerAppData/__APP_ID__/data:/app/data
+    # Web interface only (port 3000 inside the container).
+    ports:
+      - "18132:3000"
+    environment:
+      - TZ=${TZ:-Asia/Shanghai}
+      # Upstream's documented file-permission ids: the
+      # entrypoint starts as root, fixes ownership of
+      # /app/data, then drops to this uid/gid via gosu.
+      - PUID=1000
+      - PGID=1000
+      # TOS serves the app over plain HTTP on the LAN.
+      # Without this, ConvertX marks its sign-in cookie
+      # Secure-only and sign-in cannot persist over HTTP
+      # (upstream documents HTTP_ALLOWED=true for local
+      # use). The .lang therefore says trusted LAN only
+      # and not to expose it beyond the LAN.
+      - HTTP_ALLOWED=true
+      # The first account is created in the web setup
+      # page regardless of this setting; keeping it
+      # false closes registration after that first
+      # account (upstream default, stated explicitly).
+      - ACCOUNT_REGISTRATION=false
+      # Sign-in is required (upstream default, stated
+      # explicitly); no unauthenticated use.
+      - ALLOW_UNAUTHENTICATED=false
+    # No command: override — the image entrypoint boots
+    # the server as-is. No account is packaged and no
+    # fixed JWT_SECRET is embedded: when unset, upstream
+    # generates a random secret at each start, so
+    # sign-in sessions reset when the app restarts and
+    # users sign in again (disclosed in the .lang in
+    # all 26 languages). On first use, create the first
+    # account in the web interface. Until that first
+    # account exists, anyone who can reach the port
+    # could create it first, so do it promptly and keep
+    # it on a trusted LAN until then; the .lang says so
+    # in all 26 languages. Embedded SQLite, so no
+    # external database is needed.
+    healthcheck:
+      # Upstream's own unauthenticated /healthcheck
+      # endpoint ({"status":"ok"}), probed with the
+      # curl shipped in the image (the image has no
+      # HEALTHCHECK of its own).
+      test: ["CMD", "curl", "--noproxy", "*", "-fsS", "http://127.0.0.1:3000/healthcheck"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+x-app-meta:
+  web:
+    port: 18132
+    protocol: http
