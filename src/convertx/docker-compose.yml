@@ -7,28 +7,34 @@ services:
     # container, AGPL-3.0, port 3000).
     image: c4illin/convertx:v0.20.0
     container_name: __APP_ID__
+    # Non-root (V1 remediation 2026-12-14): runs as 1000:1000.
+    user: "1000:1000"
     hostname: convertx
     restart: unless-stopped
+    # Official layout: /app/data holds the embedded
+    # SQLite database (data/mydb.sqlite), uploaded
+    # files and conversion results. It is the TOS data
+    # folder itself. Back the whole folder up with the
+    # rest of the NAS data. Converted files are deleted
+    # automatically after 24 hours by default (upstream
+    # AUTO_DELETE_EVERY_N_HOURS default, left as-is);
+    # the .lang says to download results promptly.
     volumes:
-      # Official layout: /app/data holds the embedded
-      # SQLite database (data/mydb.sqlite), uploaded
-      # files and conversion results. It is the TOS data
-      # folder itself. Back the whole folder up with the
-      # rest of the NAS data. Converted files are deleted
-      # automatically after 24 hours by default (upstream
-      # AUTO_DELETE_EVERY_N_HOURS default, left as-is);
-      # the .lang says to download results promptly.
       - /Volume1/DockerAppData/__APP_ID__/data:/app/data
     # Web interface only (port 3000 inside the container).
     ports:
       - "18132:3000"
     environment:
       - TZ=${TZ:-Asia/Shanghai}
-      # Upstream's documented file-permission ids: the
-      # entrypoint starts as root, fixes ownership of
-      # /app/data, then drops to this uid/gid via gosu.
-      - PUID=1000
-      - PGID=1000
+      # V1 remediation 2026-12-15: PUID/PGID are intentionally
+      # unset. The upstream entrypoint only takes its root-only
+      # path (chown of /app/data, then gosu to the convertx
+      # user) when PUID is set; with PUID unset it execs
+      # /app/convertx directly, so the package runs as the
+      # compose user 1000:1000 without root. Setting PUID=1000
+      # under user 1000:1000 would fail: the chown aborts under
+      # set -e when /app/data is not already 1000-owned, and
+      # gosu cannot switch users as non-root.
       # TOS serves the app over plain HTTP on the LAN.
       # Without this, ConvertX marks its sign-in cookie
       # Secure-only and sign-in cannot persist over HTTP
